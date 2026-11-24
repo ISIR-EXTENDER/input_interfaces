@@ -141,7 +141,7 @@ apriltag_detector:
 | `video_flow_by: “usb_cam”` | `video_flow_by: "kinova_vision"` | `video_flow_by: "open_cv"` |
 
 Here, you have two options:
-* via a ROS node :
+* *via a ROS node :
 
   In this case, launch the node in a terminal that publishes the `“/camera_info”` and `“/info_raw”` topics from our camera.
   For example:
@@ -163,6 +163,39 @@ Here, you have two options:
         topic_usb_cam_camera_info: “/camera_info”
         topic_usb_cam_image_raw: “/image_raw”
   ```
+  With “usb_cam,” you’ll also need to generate a calibration file for the camera you’re using.
+  Check to see if you already have a calibration file for your camera in `/home/<user_name>/.ros/camera_info`. If there isn't one, or if it corresponds to a different camera, you'll need to calibrate your camera.
+  
+  To do this, you'll need to print the checkerboard pattern found in the `src/input_interfaces/visual_servoing/doc/checkerboard_camera_calibration.pdf` folder.
+  
+  Here is the calibration procedure: 
+    1. Install `camera_calibration` : 
+          ```bash
+          sudo apt install ros-jazzy-camera-calibration
+          ```
+    2. If you haven't already, open a terminal and enter “usb_cam” followed by the camera number `/dev/video*` that you're using:
+          ```bash
+          ros2 run usb_cam usb_cam_node_exe --ros-args -p video_device:=/dev/video2
+          ```
+    3. In a second terminal, run the calibration tool :
+          ```bash
+          ros2 run camera_calibration cameracalibrator \
+          --size 7x11 \
+          --square 0.020 \
+          --camera_name default_cam \
+          --ros-args \
+          -r image:=/image_raw \
+          -r camera/set_camera_info:=/usb_cam/set_camera_info
+          ```
+    4. Use the checkerboard pattern you printed earlier, you should see multicolored lines appear in the camera's view on the screen.
+    <img src="doc/camera_calibration.png" alt="camera_calibration" width="600"/>
+
+        Move the checkerboard into the camera's range so that the four gauges—“X,” “Y,” “Size,” and “Skew”—are all filled with green. Once you've done that, click “CALIBRATE,” “SAVE,” and then “COMMIT.”
+    5. Check that `/camera_info` returns non-zero values (it’s normal for there to be zeros in some places, but there shouldn’t be zeros everywhere): 
+        ```bash
+        ros2 topic echo /camera_info --once
+        ```
+
 * via Open CV `video_flow_by: “open_cv”` :
 
   In this case, you must specify the number of the camera you are using in the `apriltag_detector` configuration file.
@@ -233,12 +266,26 @@ Calibration is now ready to begin with package `hand_eye_calibration`:
 3. Attach the marker to a stationary surface within the camera’s field of view.
 4. Launch the `cartesian_manager` and `apriltag_detector` nodes:
 
-    Terminal 1: ```bash ros2 launch cartesian_manager explorer.launch.py ```
-
-    Terminal 2: ```bash ros2 launch apriltag_detector apriltag_detector.launch.py ```
+    *Terminal 1:*
+    ```bash
+    ros2 launch cartesian_manager explorer.launch.py
+    ```
 
     Verify that the robot publishes the transformation between its base and its gripper in TF.
+
+    *Terminal 2:*
+    ```bash
+    ros2 launch apriltag_detector apriltag_detector.launch.py
+    ```
+
     Verify that the AprilTag detector publishes the transformation between the camera and the marker.
+
+    *To show camera feedback,*
+
+    *Terminal 3:*
+    ```bash
+    ros2 run image_view image_view image:=/apriltag_detector/color/image_raw
+    ```
 
 5. Launch the “hand_eye_calibration” package:
     Terminal 3: ```bash ros2 launch hand_eye_calibration calibration_<robot_name>_<camera_name>.launch.py```
@@ -327,7 +374,30 @@ For example, here we will set up a scenario for picking up a tool holder.
 We’re ready to start recording. The sequence will be recorded in reverse, meaning we’ll start at the final position and move further and further away from the object until we reach the robot’s starting position before it interacts with the object
 
 
-1. First, position the robot’s gripper so that it is ready to interact with the object in question. Here, we’re gripping the tool holder.
+1. First, start `visual_servoing`, `apriltag_detector` and your "ros node" for camera flow data, if you're using one : 
+    ```bash
+    ros2 launch apriltag_detector apriltag_detector.launch.py
+    ros2 launch visual_servoing visual_servoing.launch.py
+    ```
+
+    * *optional 1 for `kinova_vision`:*
+      ```bash
+      ros2 launch kinova_vision kinova_vision.launch.py
+      ```
+    
+    * *optional 2 for `usb_cam` :*
+      ```bash
+      ros2 run usb_cam usb_cam_node_exe --ros-args -p video_device:=/dev/video0
+      ```
+
+    And to see camera flow :
+      ```bash
+      ros2 run image_view image_view image:=/apriltag_detector/color/image_raw
+      ```
+
+    Change the name of the `image:=/` topic to the one you use.
+
+2. Position the robot’s gripper so that it is ready to interact with the object in question. Here, we’re gripping the tool holder.
 
    If the previous step was performed correctly, the tag should be visible in the camera’s field of view and in close-up.
 
@@ -338,35 +408,39 @@ We’re ready to start recording. The sequence will be recorded in reverse, mean
 
     <img src="doc/clear_button.png" alt="clear_button" width="600"/>
 
-2. On the web interface or in your own devise, capture the image read by the camera using the “visual_servoing: save” button.
+3. On the web interface or in your own devise, capture the image read by the camera using the “visual_servoing: save” button.
 
     <img src="doc/save_button.png" alt="save_button" width="600"/>
 
-3. Move the gripper slightly away from the tool holder/object, make sure the tag is fully visible in the image, and then save this new image using the “visual_servoing: save” button.
+4. Move the gripper slightly away from the tool holder/object, make sure the tag is fully visible in the image, and then save this new image using the “visual_servoing: save” button.
+
     <img src="doc/recording_positions_interface_&_camera_view_2.png" alt="recording_positions_interface_&_camera_view_2" width="600"/>
     <img src="doc/recording_positions_2.png" alt="recording_positions_2" width="600"/>
 
-4. If necessary, move the gripper away from the tool holder/object a second time to create a new intermediate position.
+5. If necessary, move the gripper away from the tool holder/object a second time to create a new intermediate position.
+
     <img src="doc/recording_positions_interface_&_camera_view_3.png" alt="recording_positions_interface_&_camera_view_3" width="600"/>
     <img src="doc/recording_positions_3.png" alt="recording_positions_3" width="600"/>
 
-5. That’s it—you’ve now learned the entire approach sequence for the robot to grasp the tool holder/object equipped with the Apriltag. To verify, run the sequence with “visual_servoing: On.” The robot will perform the learned sequence and remain in servo mode at the last position in the list.
+6. That’s it—you’ve now learned the entire approach sequence for the robot to grasp the tool holder/object equipped with the Apriltag. To verify, run the sequence with “visual_servoing: On.” The robot will perform the learned sequence and remain in servo mode at the last position in the list.
 
     <img src="doc/animation.gif" alt="animation.gif" width="600"/>
 
-6. Once the final position is reached and/or if you wish to stop servo mode, click “visual_servoing: On” again.
+7. Once the final position is reached and/or if you wish to stop servo mode, click “visual_servoing: On” again.
 
 ## Summary
+### Configure :
 To configure the settings, you need to fill in the following settings :
 
-`src/visual_servoing/config/visual_servoing.yaml`
+`src/visual_servoing/config/visual_servoing.yaml` :
 ```yaml
 visual_servoing:
   ros__parameters:
     camera_type: “<to_complet>”           // “camera_usb” or “camera_kinova” or “camera_oak”
     robot_type: “<to_complet>”            // “kinova” or “explorer”
 ```
-`src/tools/apriltag_detector/config/tags_params.yaml`
+
+`src/tools/apriltag_detector/config/tags_params.yaml` :
 ```yaml
 apriltag_detector:
   ros__parameters:
@@ -376,11 +450,11 @@ apriltag_detector:
       “<your_tag_id>”: <size_of_tag_id>   // Enter the numbers of the tags used and their size in meters
 ```
 
-handeye_tf_<robot_type>_<camera_type>.yaml :
+`src/visual_servoing/config/handeye_tf_<robot_type>_<camera_type>.yaml` :
 ```yaml
 %YAML:1.0
 ---
-ee_frame: “<to_complet>”                  // “tool0” for Explorer, or “end_effector_link” for Kinova Gen3
+ee_frame: <to_complet>                    // “tool0” for Explorer, or “end_effector_link” for Kinova Gen3
 camera_frame: camera_link
 
 tx: <to_complet>                          // to be completed based on “hand_eye_calibration” estimation
@@ -392,9 +466,36 @@ qy: <to_complet>                          // to be completed based on “hand_ey
 qz: <to_complet>                          // to be completed based on “hand_eye_calibration” estimation
 qw: <to_complet>                          // to be completed based on “hand_eye_calibration” estimation
 ```
+### Quickstart :
+  ```bash
+    ros2 launch apriltag_detector apriltag_detector.launch.py
+    ros2 launch visual_servoing visual_servoing.launch.py
+  ```
+
+  * *optional 1 for `kinova_vision`:*
+    ```bash
+      ros2 launch kinova_vision kinova_vision.launch.py
+    ```
+    
+  * *optional 2 for `usb_cam` :*
+    ```bash
+      ros2 run usb_cam usb_cam_node_exe --ros-args -p video_device:=/dev/video0
+    ```
+  
+And to see camera flow :
+  ```bash
+    ros2 run image_view image_view image:=/apriltag_detector/color/image_raw
+  ```
+  Change the name of the `image:=/` topic to the one you use.
+
+Also, start your own package that publishes on the following topics:
+  * "visual_servoing: clear" => `/ui/visual_servoing/clear` `Type: std_msgs/msg/String`
+  * "visual_servoing: On" => `/ui/visual_servoing/on` `Type: std_msgs/msg/Bool`
+  * "visual_servoing: save" => `/ui/visual_servoing/save`  `Type: std_msgs/msg/String`
+
 
 The output topic from the package that returns the robot gripper's velocities in the robot database :
 
-`Name: /visual_servoing_cartesian_command`
+    `Name: /visual_servoing_cartesian_command`
 
-`Type: geometry_msgs/msg/TwistStamped`
+    `Type: geometry_msgs/msg/TwistStamped`
