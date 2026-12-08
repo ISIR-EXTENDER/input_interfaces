@@ -45,8 +45,7 @@ Rebuild your ros2 workspace:
 cd ~/workspace_ws
 source /opt/ros/jazzy/setup.bash
 source install/setup.bash
-colcon build --symlink-install --packages-select apriltage_detector extender_msgs visual_servoing ros2_handeye_calibration
-```
+colcon build --symlink-install --packages-select apriltage_detector extender_msgs visual_servoing hand_eye_calibration
 
 You should now have this architecture :
 ```bash
