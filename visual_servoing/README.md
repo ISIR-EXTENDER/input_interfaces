@@ -284,6 +284,7 @@ Calibration is now ready to begin with package `hand_eye_calibration`:
     ```bash
     ros2 run image_view image_view image:=/apriltag_detector/color/image_raw
     ```
+    *Modify `image:=/` based on the node you used to publish `image_raw`.*
 
 5. Launch the “hand_eye_calibration” package:
     Terminal 3: ```bash ros2 launch hand_eye_calibration calibration_<robot_name>_<camera_name>.launch.py```
@@ -340,6 +341,25 @@ Here are two examples: one with a small tag that is poorly positioned within the
   *figure : correct placement of the tag*
 
 </div>
+
+*Remember :*
+You can display the camera feedback with "image_view".
+* If you use `video_flow_by = "usb_cam"` option, start your video flow node feedback and then the following line : 
+  ```bash
+  ros2 run image_view image_view image:=/color/image_raw
+  ```
+* If you use `video_flow_by = "open_cv"` option, start :
+
+  *Terminal #2 :*
+  ```bash
+    ros2 launch apriltag_detector apriltag_detector.launch.py
+  ```
+      
+  *Terminal #6 :*
+  ```bash
+    ros2 run image_view image_view image:=/apriltag_detector/color/
+  ```
+
 To determine the size and location of the appropriate Apriltag for your scenario, place the robot’s gripper in its grasping/inspection position with the object to be tagged.
 
 
