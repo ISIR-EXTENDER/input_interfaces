@@ -35,7 +35,6 @@ Command lines :
 cd ~/workspace_ws/src/
 git clone https://github.com/ISIR-EXTENDER/input_interfaces
 git clone https://github.com/ISIR-EXTENDER/tools.git
-git clone https://github.com/technodroide/ros2_handeye_calibration.git
 ```
 *Optional :*
 ```bash
