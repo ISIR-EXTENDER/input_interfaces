@@ -153,16 +153,17 @@ and non-finite scales at startup. Joy HTTP payloads must contain exactly twelve
 integer button values, each `0` or `1`; omitting the field defaults every button
 to zero for backward compatibility. Unsupported button types are rejected at startup.
 
-### Output type : JOINT
+### Joint slider output
 
-The node pulishes timestamped `sensor_msgs/msg/Joy` messages on `/joint_target_sliders`.
+The joint sliders publish a timestamped `sensor_msgs/msg/Joy` message on
+`/joint_target_sliders`. The `axes` array follows slider order: index `0` is
+Joint 1, index `1` is Joint 2, and so on through Joint 6 or Joint 7, depending
+on the number of joints reported by `/joint_states`. Slider values are shown in
+degrees in the browser and converted to radians for the published `axes` values.
 
-The sliders uses the following mapping parameters:
-
-| Parameter                      | Default | Meaning                             |
-| ------------------------------ | ------- | ----------------------------------- |
-| `joint_axis_count`             | `7`     | Size of the published `axes` array. |
-| `joint_axes.joint_<1-7>.index` | `<0-6>` | Axis receiving the slider value.    |
-| `joint_axes.joint_<1-7>.scale` | `1.0`   | Multiplier applied to slider value. |
-| `joint_go_button`              | `0`     | `0` : released ; `1` : pressed      |
-
+The HTTP `/teleop` payload carries the slider values in the `sliders` array and
+the GO state in the boolean `JointGoButton` field. In the published Joy message,
+the GO state is the sole `buttons` entry: `1` while pressed and `0` when
+released. The joint axes are published directly in slider order; the
+`joy_axis_count` and `joy_axes.*` parameters above apply to joystick output, not
+to the joint sliders.
