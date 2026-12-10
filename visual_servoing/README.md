@@ -5,7 +5,7 @@ Overview of the visual control interface for the EXTENDER project.
 Updated on: 10/19/2026
 
 Prerequisites:
-* USB or built-in camera (visible in “/dev/video”)
+* USB or built-in camera (visible with `ls /dev/video`)
 * Ubuntu 24.04
 * ROS2 Jazzy
 * EXTENDER ISIR project packages: 
@@ -18,6 +18,17 @@ Prerequisites:
   * "visual_servoing: save" => `/ui/visual_servoing/save`  `Type: std_msgs/msg/String`
 
 <img src="doc/illustration.png" alt="illustration" width="800"/>
+
+Packages :
+* `apriltag`  used (v3) : https://github.com/AprilRobotics/apriltag
+
+  | Package | Version | Rôle |
+  | :---: | :---: | :---: |
+  | ros-jazzy-apriltag | 3.4.5	| AprilTag Library |
+  | ros-jazzy-apriltag-ros | 3.4.0	| Wrapper ROS 2 |
+  | ros-jazzy-apriltag-msgs	| 2.0.2	| Definitions of ROS 2 Messages |
+
+  *Compared to previous versions, Apriltag3 offers faster detection and greater robustness, while reducing false positives.*
 
 ## Install
 As part of the Extender project at ISIR, all the necessary packages are installed via “extender_workspace”. However, if this is not the case or if you want to use "visual_servoing" for our own project, here are the links to download and clone all necessary packages :
@@ -46,12 +57,11 @@ cd ~/workspace_ws
 source /opt/ros/jazzy/setup.bash
 source install/setup.bash
 colcon build --symlink-install --packages-select apriltag_detector extender_msgs visual_servoing hand_eye_calibration
-
+```
 You should now have this architecture :
 ```bash
 # HOST ~
-tree -d -L 2 explorer_devenv/ 
-# extender_workspace/
+# your_workspace/
 # ├── some other folders
 # └── src
 #     ├── input_interfaces
@@ -65,15 +75,15 @@ tree -d -L 2 explorer_devenv/
 <img src="doc/architecture.png" alt="architecture" width="1000"/>
 
 *Caption:*
-* "hand_eye_calibration" = package used to estimate the camera transformation relative to the gripper coordinate system
+* "hand_eye_calibration" = package used to estimate the camera transformation relative to the gripper frame
 
 * “usb_cam” = a node that returns the camera flow from a USB camera via two topics (‘camera_info’ and “image_raw”)
-ros2 run usb_cam usb_cam_node_exe --ros-args -p video_device:=/dev/video0
+`ros2 run usb_cam usb_cam_node_exe --ros-args -p video_device:=/dev/video0`
 
 * “kinova_vision” = a node that returns the camera flow from a USB camera via two topics (‘camera_info’ and “image_raw”)
-ros2 launch kinova_vision kinova_vision.launch.py
+`ros2 launch kinova_vision kinova_vision.launch.py`
 
-* "cartesian_manager" = your controller node; it returns the transformation tree (TF), including the end-effector coordinate in the robot’s base
+* "cartesian_manager" = your controller node; it returns the transformation tree (TF), including the end-effector frame in the robot’s base
 
 * "/input_interface/bloom" = web interface used here to publish on three topics, represented as buttons. You can use your own package to publish to these same three topics.
 
@@ -87,7 +97,7 @@ The configuration phase allows you to specify all the information the robot need
 * in “visual_servoing”:
   * the type of camera used (camera_usb, camera_kinova)
   * the type of robot used (kinova, explorer)
-  * the transformation between the gripper coordinate system and the camera coordinate system
+  * the transformation between the gripper frame and the camera frame system
   * the storage of the position(s) of the AprilTag relative to the manipulated object
 * the servo position(s) that the robot must achieve relative to the tagged object.
 
@@ -101,7 +111,7 @@ Configuration files are named as follows:
 Here are some examples of filenames that include the camera type and robot type in their titles :
 * `handeye_tf_explorer_camera_usb.yaml`
 * `handeye_tf_kinova_camera_kinova.yaml`
-* `handeye_tf_kinova_camera_usb`
+* `handeye_tf_kinova_camera_usb.yaml`
 
 So, to get the correct configuration file, we need to specify the camera type and robot type in the `visual_servoing` package :
 `~/workspace_ws/src/input_interfaces/visual_servoing/config/visual_servoing.yaml`
@@ -139,7 +149,7 @@ apriltag_detector:
 | `video_flow_by: “usb_cam”` | `video_flow_by: "kinova_vision"` | `video_flow_by: "open_cv"` |
 
 Here, you have two options:
-* *via a ROS node :
+* via a ROS node :
 
   In this case, launch the node in a terminal that publishes the `“/camera_info”` and `“/info_raw”` topics from our camera.
   For example:
@@ -175,6 +185,7 @@ Here, you have two options:
           ```bash
           ros2 run usb_cam usb_cam_node_exe --ros-args -p video_device:=/dev/video2
           ```
+          You can list all available video devices using the `ls /dev/video*` command.
     3. In a second terminal, run the calibration tool :
           ```bash
           ros2 run camera_calibration cameracalibrator \
@@ -188,7 +199,7 @@ Here, you have two options:
     4. Use the checkerboard pattern you printed earlier, you should see multicolored lines appear in the camera's view on the screen.
     <img src="doc/camera_calibration.png" alt="camera_calibration" width="600"/>
 
-        Move the checkerboard into the camera's range so that the four gauges—“X,” “Y,” “Size,” and “Skew”—are all filled with green. Once you've done that, click “CALIBRATE,” “SAVE,” and then “COMMIT.”
+        Move the checkerboard into the camera's range so that the four gauges “X,” “Y,” “Size,” and “Skew” are all filled with green. Once you've done that, click “CALIBRATE,” “SAVE,” and then “COMMIT.”
     5. Check that `/camera_info` returns non-zero values (it’s normal for there to be zeros in some places, but there shouldn’t be zeros everywhere): 
         ```bash
         ros2 topic echo /camera_info --once
@@ -207,8 +218,8 @@ Here, you have two options:
   ```
 
   If you have multiple cameras connected to your system, repeat the process after unplugging the camera you want to use for Apriltag detection.
-  This will help you identify the /dev/videoX used by the camera.
-  It’s possible that two /dev/videoX entries are used by the same camera. In this case, test one and then the other if you encounter an error reading the camera flow when launching apriltag_detector.
+  This will help you identify the `/dev/video` ID used by the camera.
+  It’s possible that two `/dev/video` entries are used by the same camera. In this case, test one and then the other if you encounter an error reading the camera flow when launching apriltag_detector.
 
   Once you’ve identified the camera flow used by your camera, enter the flow number in the `apriltag_detector` configuration file:
   `~/workspace_ws/src/tools/apriltag_detector/config/tags_params.yaml`
@@ -223,55 +234,52 @@ Here, you have two options:
   ```
 ### b/ Calculation of the transformation between the gripper's frame and the robot's camera frame (one-time calibration)
 
-A calibration package named “[handeye_calibration](https://github.com/giuschio/ros2_handeye_calibration)” allows you to enter the information needed to perform the transformation between the camera frame and the robot gripper’s frame.
+A calibration package named `hand_eye_calibration` (store in `/tools/ros_handeye_calibration`) allows you to enter the information needed to perform the transformation between the camera frame and the robot gripper’s frame.
 
-To do this, install the package: <https://github.com/giuschio/ros2_handeye_calibration>
-```bash
-cd ~/workspace_ws/src/
-git clone https://github.com/giuschio/ros2_handeye_calibration
-cd ~/workspace_ws
-colcon build --packages-select hand_eye_calibration
-```
+This package uses the TF tree to estimate the transform from the camera frame in the gripper frame. To do this, it needs to know the names of the frames used in the transform tree:
 
-This package uses the TF tree to estimate the transform from the camera coordinate system to the gripper coordinate system. To do this, it needs to know the names of the coordinate systems used in the transform tree:
+* the camera frame (`"camera_link"`)
+* the robot base frame (`"base_link"`)
+* the robot gripper frame (`"end_effector_link"` or `"tool0"`)
+* the camera location (`"eye-in-hand"`)
 
-* the camera coordinate system (camera_link)
-* the robot base coordinate system (base_link)
-* the robot gripper coordinate system (“end_effector_link” or “tool0”)
-* the camera location (“eye-on-hand” or “eye-in-hand”)
+You also need to specify the ID (ex:`"tag_0"`) of the tag you will be using for the operation.
 
-To specify the correct expected names, configure this information in a launch file dedicated to the robot/camera pair you are using:
+You must also specify the tag ID and size in `~/workspace_ws/src/tools/apriltag_detector/config/tags_params.yaml`.
+For example, for a tag with ID “0” and a size of “0.075” meters:
+  ```yaml
+  apriltag_detector:
+    ros__parameters:
+      tag_sizes:
+        “0”: 0.075
+  ```
+
+To define this information, configure the execution file specific to the robot/camera pair you are using:
 * File location :
 `~/workspace_ws/src/ros2_handeye_calibration/launch/calibration_<robot_name>_<camera_name>.launch.py`
 * Example of settings :
-```python
-tracking_base_frame = DeclareLaunchArgument('tracking_base_frame', default_value="camera_link",
-description="e.g. camera frame")
-    tracking_marker_frame = DeclareLaunchArgument('tracking_marker_frame',
-default_value="tag_4")
-    robot_base_frame = DeclareLaunchArgument('robot_base_frame',
-default_value="base_link")
-    robot_effector_frame = DeclareLaunchArgument('robot_effector_frame',
-default_value="tool0")
-    calibration_type = DeclareLaunchArgument('calibration_type',
-default_value="eye-in-hand",
-description="Options are eye-in-hand or eye-on-base")
-```
+  ```python
+  tracking_base_frame = DeclareLaunchArgument('tracking_base_frame', default_value="camera_link", description="e.g. camera frame")
+  tracking_marker_frame = DeclareLaunchArgument('tracking_marker_frame', default_value="tag_0")
+  robot_base_frame = DeclareLaunchArgument('robot_base_frame', default_value="base_link")
+  robot_effector_frame = DeclareLaunchArgument('robot_effector_frame', default_value="tool0")
+  calibration_type = DeclareLaunchArgument('calibration_type', default_value="eye-in-hand", description="Options are eye-in-hand or eye-on-base")
+  ```
 
 Calibration is now ready to begin with package `hand_eye_calibration`:
 1. Securely mount the camera on the robot’s gripper.
-2. Print an AprilTag with an ID that matches the tag number specified in the `launch` file mentioned earlier, and with a size correctly configured in `apriltag_detector/config/tag_parameters` (recommended minimum size: 48mm × 48mm)
+2. Print an AprilTag with an ID that matches the tag number specified in the `launch` file mentioned earlier, and with a size correctly configured in `apriltag_detector/config/tag_parameters` (recommended minimum size: 50mm × 50mm)
 3. Attach the marker to a stationary surface within the camera’s field of view.
-4. Launch the `cartesian_manager` and `apriltag_detector` nodes:
+4. Launch yout robot controller and `apriltag_detector` nodes:
 
-    *Terminal 1:*
+    *Terminal #1:*
     ```bash
-    ros2 launch cartesian_manager explorer.launch.py
+    ros2 launch <your_controller_package> <your_launch>
     ```
 
     Verify that the robot publishes the transformation between its base and its gripper in TF.
 
-    *Terminal 2:*
+    *Terminal #2:*
     ```bash
     ros2 launch apriltag_detector apriltag_detector.launch.py
     ```
@@ -280,17 +288,28 @@ Calibration is now ready to begin with package `hand_eye_calibration`:
 
     *To show camera feedback,*
 
-    *Terminal 3:*
+    *Terminal #3:*
     ```bash
     ros2 run image_view image_view image:=/apriltag_detector/color/image_raw
     ```
     *Modify `image:=/` based on the node you used to publish `image_raw`.*
 
 5. Launch the “hand_eye_calibration” package:
-    Terminal 3: ```bash ros2 launch hand_eye_calibration calibration_<robot_name>_<camera_name>.launch.py```
+
+    *Terminal #4:*
+      ```bash
+      ros2 launch hand_eye_calibration calibration_<robot_name>_<camera_name>.launch.py
+      ```
+    There are a few examples of launch files available, depending on the robot and camera you're using :
+    * `calibration_explorer_camera_usb.launch.py`
+    * `calibration_kinova_camera_kinova.launch.py`
+    
 6. Collect measurements to perform the sampling:
 
-    Terminal 4: ```bash ros2 service call /hand_eye_calibration/capture_point std_srvs/srv/Trigger {}```
+    *Terminal #5:*
+      ```bash
+      ros2 service call /hand_eye_calibration/capture_point std_srvs/srv/Trigger {}
+      ```
 
     Then reposition the robot while keeping the tag within the camera’s field of view to perform a new recording.
     Tips:
@@ -321,6 +340,23 @@ Calibration is now ready to begin with package `hand_eye_calibration`:
 
 
 ### c/ Configuring the apriltags used (must be done for each new task)
+There are some type of Apriltag as depend of the surface to which it will be attached (flat surface, cylindrical surface).
+
+| Family | Characteristic |
+| :---: | :---: |
+| tag36h11 | Classic family, widely used in robotics |
+| tagStandard41h12 | New structure with higher information density |
+| tagStandard52h13 | High identification capacity |
+| tagCircle21h7 | Circular markers |
+| tagCircle49h12 | More complex circular markers |
+
+*In fact, the "tag36h11" is the most common family used in robotics, and "tagStandard41h12" family is the one that developers recommend for new projects.*
+
+For now, `apriltag_detector` take in charge only `tag36h11` familly.
+
+You can find few examples in the `/input_interfaces/visual_servoing/doc/tag_examples.pdf` file.
+And you can find some others here : https://github.com/AprilRobotics/apriltag-imgs.git
+
 The effectiveness of the tracking depends on the position and size of the Apriltag in the camera's return image:
 * the larger and more centered the Apriltag is in the image
 * the more successful the detection will be.
@@ -357,7 +393,7 @@ You can display the camera feedback with "image_view".
       
   *Terminal #6 :*
   ```bash
-    ros2 run image_view image_view image:=/apriltag_detector/color/
+    ros2 run image_view image_view image:=/apriltag_detector/color/image_raw
   ```
 
 To determine the size and location of the appropriate Apriltag for your scenario, place the robot’s gripper in its grasping/inspection position with the object to be tagged.
@@ -375,12 +411,12 @@ Now, you can specify the size of the tag used in the configuration file:
 
 `~/workspace_ws/src/tools/apriltag_detector/config/tags_params.yaml`
 
-For example, for a tag with ID “5” and a size of “0.075” meters:
+For example, for a tag with ID “1” and a size of “0.020” meters:
 ```yaml
 apriltag_detector:
   ros__parameters:
     tag_sizes:
-      “5”: 0.075
+      “1”: 0.020
 ```
 
 ### d/ Recording positions and execution (to be done for each new task)
@@ -389,7 +425,8 @@ Once you have selected and set the apriltag you want to use for your scenario, y
 
 For example, here we will set up a scenario for picking up a tool holder.
 
-We’re ready to start recording. The sequence will be recorded in reverse, meaning we’ll start at the final position and move further and further away from the object until we reach the robot’s starting position before it interacts with the object
+We’re ready to start recording.
+The sequence will be recorded in reverse, meaning we’ll start at the final position and move further and further away from the object until we reach the robot’s starting position before it interacts with the object
 
 
 1. First, start `visual_servoing`, `apriltag_detector` and your "ros node" for camera flow data, if you're using one : 
@@ -426,7 +463,7 @@ We’re ready to start recording. The sequence will be recorded in reverse, mean
 
     <img src="doc/clear_button.png" alt="clear_button" width="600"/>
 
-3. On the web interface or in your own devise, capture the image read by the camera using the “visual_servoing: save” button.
+3. On the web interface or in your own device, capture the image read by the camera using the “visual_servoing: save” button.
 
     <img src="doc/save_button.png" alt="save_button" width="600"/>
 
@@ -440,11 +477,11 @@ We’re ready to start recording. The sequence will be recorded in reverse, mean
     <img src="doc/recording_positions_interface_&_camera_view_3.png" alt="recording_positions_interface_&_camera_view_3" width="600"/>
     <img src="doc/recording_positions_3.png" alt="recording_positions_3" width="600"/>
 
-6. That’s it—you’ve now learned the entire approach sequence for the robot to grasp the tool holder/object equipped with the Apriltag. To verify, run the sequence with “visual_servoing: On.” The robot will perform the learned sequence and remain in servo mode at the last position in the list.
+6. That’s it—you’ve now learned the entire approach sequence for the robot to grasp the tool holder/object equipped with the Apriltag. To verify, run the sequence with “visual_servoing: On” (true). The robot will perform the learned sequence and remain in servo mode at the last position in the list.
 
     <img src="doc/animation.gif" alt="animation.gif" width="600"/>
 
-7. Once the final position is reached and/or if you wish to stop servo mode, click “visual_servoing: On” again.
+7. Once the final position is reached and/or if you wish to stop servo mode, click “visual_servoing: On” again (false).
 
 ## Summary
 ### Configure :
@@ -508,12 +545,11 @@ And to see camera flow :
 
 Also, start your own package that publishes on the following topics:
   * "visual_servoing: clear" => `/ui/visual_servoing/clear` `Type: std_msgs/msg/String`
-  * "visual_servoing: On" => `/ui/visual_servoing/on` `Type: std_msgs/msg/Bool`
+  * "visual_servoing: On" => `/ui/visual_servoing/on` `Type: std_msgs/msg/Bool` (`true`=ON et `false`=OFF)
   * "visual_servoing: save" => `/ui/visual_servoing/save`  `Type: std_msgs/msg/String`
 
 
 The output topic from the package that returns the robot gripper's velocities in the robot database :
 
-    `Name: /visual_servoing_cartesian_command`
-
-    `Type: geometry_msgs/msg/TwistStamped`
+  * Name: `/visual_servoing_cartesian_command`
+  * Type: `geometry_msgs/msg/TwistStamped`
