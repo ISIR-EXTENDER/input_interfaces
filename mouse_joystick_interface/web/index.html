@@ -408,6 +408,7 @@
     const activePressPointers = new Map();
     let robotPosition = null;
     let JointGoButtonState = false;
+    let jointGoPointerId = null;
 
     // Publish at roughly 30 Hz while the joystick or any Joy button is held.
     const sendIntervalMs = 33;
@@ -603,13 +604,35 @@
     }
 
     function setJointGoButtonState(pressed) {
+      if (JointGoButtonState === pressed) return;
       jointGoButton.classList.toggle('active', pressed);
+      jointGoButton.setAttribute('aria-pressed', pressed ? 'true' : 'false');
       JointGoButtonState = pressed;
       setJointSlidersState();
     }
 
-    jointGoButton.addEventListener('pointerdown', (event) => { setJointGoButtonState(true); })
-    jointGoButton.addEventListener('pointerup', (event) => { setJointGoButtonState(false); })
+    function releaseJointGoPress(event) {
+      if (jointGoPointerId === null ||
+          (event && event.pointerId !== jointGoPointerId)) return;
+
+      const pointerId = jointGoPointerId;
+      jointGoPointerId = null;
+      setJointGoButtonState(false);
+      if (jointGoButton.hasPointerCapture(pointerId)) {
+        jointGoButton.releasePointerCapture(pointerId);
+      }
+    }
+
+    jointGoButton.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0 || jointGoPointerId !== null) return;
+      event.preventDefault();
+      jointGoPointerId = event.pointerId;
+      jointGoButton.setPointerCapture(event.pointerId);
+      setJointGoButtonState(true);
+    });
+    jointGoButton.addEventListener('pointerup', releaseJointGoPress);
+    jointGoButton.addEventListener('pointercancel', releaseJointGoPress);
+    jointGoButton.addEventListener('lostpointercapture', releaseJointGoPress);
 
     jointSliderElements.forEach((slider, index) => {
       const valueInput = jointValueElements[index];
@@ -720,6 +743,7 @@
     function handleWindowExit() {
       stop();
       stopHover();
+      releaseJointGoPress();
       releaseActivePressButtons();
     }
 
