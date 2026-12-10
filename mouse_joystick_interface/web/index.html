@@ -409,6 +409,7 @@
     let robotPosition = null;
     let JointGoButtonState = false;
     let jointGoPointerId = null;
+    let jointSlidersInitialized = false;
 
     // Publish at roughly 30 Hz while the joystick or any Joy button is held.
     const sendIntervalMs = 33;
@@ -782,6 +783,16 @@
           if (jointCount === 6 || jointCount === 7) {
             activeJointCount = jointCount;
             joint7Group.hidden = jointCount === 6;
+          }
+
+          if (!jointSlidersInitialized &&
+            Array.from({ length: activeJointCount }, (_, i) =>
+              Number.isFinite(robotPosition?.[`joint_${i + 1}`])
+            ).every(Boolean)) { //wait for every position to be finite or zero
+            for (let i = 0; i < activeJointCount; i++) {
+              refreshJointSlider(i);
+            }
+            jointSlidersInitialized = true;
           }
 
           jointSliderElements.forEach((slider, index) => {
