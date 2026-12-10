@@ -496,29 +496,32 @@ class MouseJoystickInterface(Node):
         """Publish normalized browser coordinates using the selected output type."""
 
 
-        if self.output_type_ == _OUTPUT_TYPE_JOY:
-            joy_msg = _build_joy_message(
-                x,
-                y,
-                self.get_clock().now().to_msg(),
-                self.joy_axis_count_,
-                self.joy_x_axis_index_,
-                self.joy_x_axis_scale_,
-                self.joy_y_axis_index_,
-                self.joy_y_axis_scale_,
-                buttons,
-            )
-            self.joy_pub_.publish(joy_msg)
-            
-        elif self.output_type_== _OUTPUT_TYPE_JOINT:
-            joint_msg = _build_joint_message(
-                self.get_clock().now().to_msg(),
-                sliders,
-                JointGoButton,
-            )
-            self.joint_pub_.publish(joint_msg)
+        was_joint = self.output_type_ == _OUTPUT_TYPE_JOINT
 
-        self.output_type_= _OUTPUT_TYPE_JOINT if JointGoButton else _OUTPUT_TYPE_JOY
+        if JointGoButton or was_joint:
+            self.joint_pub_.publish(
+                _build_joint_message(
+                    self.get_clock().now().to_msg(),
+                    sliders,
+                    JointGoButton,
+                )
+            )
+        else:
+            self.joy_pub_.publish(
+                _build_joy_message(
+                    x,
+                    y,
+                    self.get_clock().now().to_msg(),
+                    self.joy_axis_count_,
+                    self.joy_x_axis_index_,
+                    self.joy_x_axis_scale_,
+                    self.joy_y_axis_index_,
+                    self.joy_y_axis_scale_,
+                    buttons,
+                )
+            )
+
+        self.output_type_ = _OUTPUT_TYPE_JOINT if JointGoButton else _OUTPUT_TYPE_JOY
         return
 
     def shutdown_server(self) -> None:
