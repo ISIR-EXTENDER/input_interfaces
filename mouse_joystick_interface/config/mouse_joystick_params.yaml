@@ -27,6 +27,10 @@ mouse_joystick_interface:
         index: 1
         scale: 1.0
 
+    joint_states_topic: "/joint_states"
+    joint_topic: "/joint_target_sliders"
+
+      
     # Per-button interaction behavior: "press" is momentary, while "toggle"
     # latches the button on or off on each pointer press.
     joy_buttons:
