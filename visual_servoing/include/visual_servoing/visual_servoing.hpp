@@ -66,11 +66,11 @@ private:
       this->declare_parameter(name, default_value);
     }
     variable = this->get_parameter(name).get_value<T>();
-    RCLCPP_INFO(this->get_logger(), "lambda : '%lf'", lambda);
-    RCLCPP_INFO(this->get_logger(), "robot_type : '%s'", robot_type);
-    RCLCPP_INFO(this->get_logger(), "camera_type : '%s'", camera_type);
-    RCLCPP_INFO(this->get_logger(), "tolerance_linear : '%lf'", tolerance_linear);
-    RCLCPP_INFO(this->get_logger(), "tolerance_angular : '%lf'", tolerance_angular);
+    RCLCPP_INFO(this->get_logger(), "lambda : '%lf'", lambda_);
+    RCLCPP_INFO(this->get_logger(), "robot_type : '%s'", robot_type_);
+    RCLCPP_INFO(this->get_logger(), "camera_type : '%s'", camera_type_);
+    RCLCPP_INFO(this->get_logger(), "tolerance_linear : '%lf'", tolerance_linear_);
+    RCLCPP_INFO(this->get_logger(), "tolerance_angular : '%lf'", tolerance_angular_);
   }
 
   // Initialization
@@ -109,35 +109,33 @@ private:
   Eigen::Vector3d quatToThetaU(Eigen::Quaterniond quaternion);
 
   ///------------------------------------------------- Variables
-  std_msgs::msg::Bool latest_visual_servoing_on;
-  std_msgs::msg::String latest_visual_servoing_save;
-  std_msgs::msg::String latest_visual_servoing_clear;
-  extender_msgs::msg::SharedControlGoalArray latest_tag_detected;
+  std_msgs::msg::Bool latest_visual_servoing_on_;
+  extender_msgs::msg::SharedControlGoalArray latest_tag_detected_;
 
-  rclcpp::Publisher<geometry_msgs::msg::TwistStamped>::SharedPtr visual_servoing_velocity_pub;
-  rclcpp::Publisher<geometry_msgs::msg::TwistStamped>::SharedPtr visual_servoing_error_pub;
+  rclcpp::Publisher<geometry_msgs::msg::TwistStamped>::SharedPtr visual_servoing_velocity_pub_;
 
-  rclcpp::Subscription<extender_msgs::msg::SharedControlGoalArray>::SharedPtr apriltag_sub;
-  rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr visual_servoing_on_sub;
-  rclcpp::Subscription<std_msgs::msg::String>::SharedPtr visual_servoing_save_sub;
-  rclcpp::Subscription<std_msgs::msg::String>::SharedPtr visual_servoing_clear_sub;
+  rclcpp::Subscription<extender_msgs::msg::SharedControlGoalArray>::SharedPtr apriltag_sub_;
+  rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr visual_servoing_on_sub_;
+  rclcpp::Subscription<std_msgs::msg::String>::SharedPtr visual_servoing_save_sub_;
+  rclcpp::Subscription<std_msgs::msg::String>::SharedPtr visual_servoing_clear_sub_;
 
   // Input Param
-  std::string robot_type;     // param for yaml path file
-  std::string camera_type;    // param for yaml path file
-  double camera_number;
-  double lambda;              // param #1 - gain
-  double tolerance_linear;    // param - tolerance for linear error
-  double tolerance_angular;   // param - tolerance for angular error
-  std::string topic_visual_servoing_on;
-  std::string topic_visual_servoing_save;
-  std::string topic_visual_servoing_clear;
-  TransformHelper EEtoCAM;      // param #2 - calibration saved on yaml file
-  TransformHelper CAMtoTAGd;  // param #3 - Apriltag saved on yaml file
-  Eigen::Vector3d t_CAMtoTAGd;
-  Eigen::Quaterniond r_CAMtoTAGd;
-  TransformHelper CAMtoTAG;   // param #4 - streaming
-  TransformHelper BtoEE;      // param #5 - streaming
+  std::string robot_type_;     // param for yaml path file
+  std::string camera_type_;    // param for yaml path file
+  double lambda_;              // param #1 - gain
+  double tolerance_linear_;    // param - tolerance for linear error
+  double tolerance_angular_;   // param - tolerance for angular error
+  std::string topic_visual_servoing_on_;
+  std::string topic_visual_servoing_save_;
+  std::string topic_visual_servoing_clear_;
+  std::string topic_visual_servoing_command_;
+  std::string ee_frame_;
+  std::string camera_frame_;
+  Eigen::Quaterniond r_EEtoCAM_;
+  TransformHelper EEtoCAM_;      // param #2 - calibration saved on yaml file
+  TransformHelper CAMtoTAGd_;  // param #3 - Apriltag saved on yaml file
+  TransformHelper CAMtoTAG_;   // param #4 - streaming
+  TransformHelper BtoEE_;      // param #5 - streaming
 
   // Subscriber
   std::shared_ptr<tf2_ros::Buffer> tf_buffer_;
@@ -148,18 +146,24 @@ private:
   rclcpp::TimerBase::SharedPtr timer_;
 
   // read saving apriltags position in Yaml
-  std::string yaml_path_saved_tag_goals;
-  std::string yaml_path_transform_EEtoCAM;
-  std::string ee_frame, camera_frame;
-  ApriltagSave apriltagSave;
-  ApriltagSave apriltag;
-  std::list<ApriltagSave> listApriltagSave;
-  int number_of_position_saved;
-  int position_saved_step;
-  int position_current_step;
+  std::string yaml_path_saved_tag_goals_;
+  std::string yaml_path_transform_EEtoCAM_;
+  std::string csv_path_;
+  ApriltagSave apriltagSave_;
+  ApriltagSave apriltag_;
+  std::list<ApriltagSave> listApriltagSave_;
+  int number_of_position_saved_;
+  int position_saved_step_;
+  int position_current_step_;
 
   // get qontrol_controller v_max param
   double command_max_linear_velocity_;
   double command_max_angular_velocity_;
-
+  
+  geometry_msgs::msg::TwistStamped vel_to_pub_;
+  Eigen::Vector3d velocity_of_ee_in_b_;
+  Eigen::Vector3d omega_of_ee_in_b_;
+  Eigen::Vector3d old_velocity_of_ee_in_b_;
+  Eigen::Vector3d old_omega_of_ee_in_b_;
+  
 };

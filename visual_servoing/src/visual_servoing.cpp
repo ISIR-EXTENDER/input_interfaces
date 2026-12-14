@@ -30,29 +30,30 @@ void VisualServoing::getParameters()
     
     // Read YAML parameters file 
     this->declare_parameter("lambda", 0.0);
-    lambda = this->get_parameter("lambda").as_double();
+    lambda_ = this->get_parameter("lambda").as_double();
     this->declare_parameter("robot_type", "");
-    robot_type = this->get_parameter("robot_type").as_string();
+    robot_type_ = this->get_parameter("robot_type").as_string();
     this->declare_parameter("camera_type", "");
-    camera_type = this->get_parameter("camera_type").as_string();
+    camera_type_ = this->get_parameter("camera_type").as_string();
     this->declare_parameter("tolerance_linear", 0.01);
-    tolerance_linear = this->get_parameter("tolerance_linear").as_double();
+    tolerance_linear_ = this->get_parameter("tolerance_linear").as_double();
     this->declare_parameter("tolerance_angular", 0.1);
-    tolerance_angular = this->get_parameter("tolerance_angular").as_double();
+    tolerance_angular_ = this->get_parameter("tolerance_angular").as_double();
     this->declare_parameter("topic_visual_servoing_on", "/visual_servoing/on");
-    topic_visual_servoing_on = this->get_parameter("topic_visual_servoing_on").as_string();
+    topic_visual_servoing_on_ = this->get_parameter("topic_visual_servoing_on").as_string();
     this->declare_parameter("topic_visual_servoing_save", "/visual_servoing/save");
-    topic_visual_servoing_save = this->get_parameter("topic_visual_servoing_save").as_string();
+    topic_visual_servoing_save_ = this->get_parameter("topic_visual_servoing_save").as_string();
     this->declare_parameter("topic_visual_servoing_clear", "/visual_servoing/clear");
-    topic_visual_servoing_clear = this->get_parameter("topic_visual_servoing_clear").as_string();
-
+    topic_visual_servoing_clear_ = this->get_parameter("topic_visual_servoing_clear").as_string();
+    this->declare_parameter("topic_visual_servoing_command", "/visual_servoing_command");
+    topic_visual_servoing_command_ = this->get_parameter("topic_visual_servoing_command").as_string();
     // read saving apriltags position in Yaml
     std::string package_dir = ament_index_cpp::get_package_share_directory("visual_servoing");
     declare_parameter<std::string>("yaml_path_saved_tag_goals", package_dir + "/config/saved_tag_goals.yaml");
-    yaml_path_saved_tag_goals = get_parameter("yaml_path_saved_tag_goals").as_string();
-    declare_parameter<std::string>("yaml_path_transform_EEtoCAM", package_dir + "/config/handeye_tf_" + robot_type +"_" + camera_type + ".yaml");
-    yaml_path_transform_EEtoCAM = get_parameter("yaml_path_transform_EEtoCAM").as_string();
-
+    yaml_path_saved_tag_goals_ = get_parameter("yaml_path_saved_tag_goals").as_string();
+    yaml_path_transform_EEtoCAM_ = package_dir + "/config/handeye_tf_" + robot_type_ +"_" + camera_type_ + ".yaml";
+    
+    
     // get qontrol_controller v_max param
     rclcpp::SyncParametersClient param_client(this, "/qontrol_explorer");
 
@@ -70,21 +71,17 @@ void VisualServoing::getParameters()
 void VisualServoing::initVariables()
 {
     std::cout << "initVariables             [**    ] " << std::endl;
-    position_current_step = 1;
-    t_CAMtoTAGd[0] = 0;
-    t_CAMtoTAGd[1] = 0;
-    t_CAMtoTAGd[2] = 0;
-    r_CAMtoTAGd.x() = 0;
-    r_CAMtoTAGd.y() = 0;
-    r_CAMtoTAGd.z() = 0;
-    r_CAMtoTAGd.w() = 0;
+    position_current_step_ = 1;
+    old_velocity_of_ee_in_b_.resize(3);
+    old_velocity_of_ee_in_b_.setZero();
+    old_omega_of_ee_in_b_.resize(3);
+    old_omega_of_ee_in_b_.setZero();
 }
 
 void VisualServoing::setupPublishers()
 {
     std::cout << "setupPublishers           [***   ] " << std::endl;
-    visual_servoing_velocity_pub = this->create_publisher<geometry_msgs::msg::TwistStamped>("/visual_servoing/velocity_command", 1);
-    visual_servoing_error_pub = this->create_publisher<geometry_msgs::msg::TwistStamped>("/visual_servoing/error_TAGtoTAGd", 1);
+    visual_servoing_velocity_pub_ = this->create_publisher<geometry_msgs::msg::TwistStamped>(topic_visual_servoing_command_, 1);
     tf_static_broadcaster_ = std::make_shared<tf2_ros::StaticTransformBroadcaster>(this);
 }
 
@@ -95,18 +92,19 @@ void VisualServoing::setupSubscribers()
     tf_buffer_ = std::make_shared<tf2_ros::Buffer>(this->get_clock());
     tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*tf_buffer_);
     
-    apriltag_sub = this->create_subscription<extender_msgs::msg::SharedControlGoalArray>(
+    apriltag_sub_ = this->create_subscription<extender_msgs::msg::SharedControlGoalArray>(
         "/tag_detections", 1,
         std::bind(&VisualServoing::tagCallback, this, std::placeholders::_1));
-    visual_servoing_on_sub = this->create_subscription<std_msgs::msg::Bool>(
-        topic_visual_servoing_on, 1,
+    visual_servoing_on_sub_ = this->create_subscription<std_msgs::msg::Bool>(
+        topic_visual_servoing_on_, 1,
         std::bind(&VisualServoing::visualServoingOnCallback, this, std::placeholders::_1));
-    visual_servoing_save_sub = this->create_subscription<std_msgs::msg::String>(
-        topic_visual_servoing_save, 1,
+    visual_servoing_save_sub_ = this->create_subscription<std_msgs::msg::String>(
+        topic_visual_servoing_save_, 1,
         std::bind(&VisualServoing::visualServoingSaveCallback, this, std::placeholders::_1));
-    visual_servoing_clear_sub = this->create_subscription<std_msgs::msg::String>(
-        topic_visual_servoing_clear, 1,
+    visual_servoing_clear_sub_ = this->create_subscription<std_msgs::msg::String>(
+        topic_visual_servoing_clear_, 1,
         std::bind(&VisualServoing::visualServoingClearCallback, this, std::placeholders::_1));
+    
 }
 
 // -------------------------------------------------------------------------
@@ -115,7 +113,7 @@ void VisualServoing::setupSubscribers()
 
 void VisualServoing::visualServoingOnCallback(const std_msgs::msg::Bool msg)
 {
-    latest_visual_servoing_on = msg;
+    latest_visual_servoing_on_ = msg;
 }
 
 // -------------------------------------------------------------------------
@@ -123,11 +121,10 @@ void VisualServoing::visualServoingOnCallback(const std_msgs::msg::Bool msg)
 // -------------------------------------------------------------------------
 void VisualServoing::visualServoingSaveCallback(const std_msgs::msg::String msg)
 {
-    latest_visual_servoing_save = msg;
     std::string label = "";
-    if (writeYamlApriltags(yaml_path_saved_tag_goals, apriltag.tag_id, label, apriltag.position, apriltag.orientation) == true)
+    if (writeYamlApriltags(yaml_path_saved_tag_goals_, apriltag_.tag_id, label, apriltag_.position, apriltag_.orientation) == true)
     {
-        RCLCPP_INFO(this->get_logger(), "tag '%lf' saved in yaml file", apriltag.tag_id);
+        RCLCPP_INFO(this->get_logger(), "tag '%lf' saved in yaml file", apriltag_.tag_id);
         readYamlApriltags();
     };
 }
@@ -138,10 +135,9 @@ void VisualServoing::visualServoingSaveCallback(const std_msgs::msg::String msg)
 
 void VisualServoing::visualServoingClearCallback(const std_msgs::msg::String msg)
 {
-    latest_visual_servoing_clear = msg;
-    if (clearYamlApriltags(yaml_path_saved_tag_goals, apriltag.tag_id, listApriltagSave) == true)
+    if (clearYamlApriltags(yaml_path_saved_tag_goals_, apriltag_.tag_id, listApriltagSave_) == true)
     {
-        RCLCPP_INFO(this->get_logger(), "All tag '%lf' saved positions have been deleted from the '.yaml' file", apriltag.tag_id);
+        RCLCPP_INFO(this->get_logger(), "All tag '%lf' saved positions have been deleted from the '.yaml' file", apriltag_.tag_id);
         readYamlApriltags();
     };
 }
@@ -152,25 +148,25 @@ void VisualServoing::visualServoingClearCallback(const std_msgs::msg::String msg
 
 void VisualServoing::tagCallback(const extender_msgs::msg::SharedControlGoalArray msg)
 {
-    latest_tag_detected = msg;
+    latest_tag_detected_ = msg;
 
     if (msg.goal_array.empty()){
-        apriltag.tag_id = 0;
-        apriltag.label = "";
-        apriltag.frame = "";
-        apriltag.saved_transform = "";
-        apriltag.position[0]=0.0;
-        apriltag.position[1]=0.0;
-        apriltag.position[2]=0.0;
-        apriltag.orientation.w()=0.0;
-        apriltag.orientation.x()=0.0;
-        apriltag.orientation.y()=0.0;
-        apriltag.orientation.z()=0.0;
-        position_current_step = 1;                  // if no tag detected, reset the position_current_step to 1
+        apriltag_.tag_id = 0;
+        apriltag_.label = "";
+        apriltag_.frame = "";
+        apriltag_.saved_transform = "";
+        apriltag_.position[0]=0.0;
+        apriltag_.position[1]=0.0;
+        apriltag_.position[2]=0.0;
+        apriltag_.orientation.w()=0.0;
+        apriltag_.orientation.x()=0.0;
+        apriltag_.orientation.y()=0.0;
+        apriltag_.orientation.z()=0.0;
+        position_current_step_ = 1;                  // if no tag detected, reset the position_current_step_ to 1
 
     }
     else {        
-        apriltag.tag_id = msg.goal_array[0].id;
+        apriltag_.tag_id = msg.goal_array[0].id;
 
         Eigen::Vector3d temp_t_apriltag;
         temp_t_apriltag <<
@@ -184,8 +180,8 @@ void VisualServoing::tagCallback(const extender_msgs::msg::SharedControlGoalArra
             msg.goal_array[0].goal_pose.orientation.y,
             msg.goal_array[0].goal_pose.orientation.z);
         
-        apriltag.position = temp_t_apriltag;
-        apriltag.orientation = temp_r_apriltag;
+        apriltag_.position = temp_t_apriltag;
+        apriltag_.orientation = temp_r_apriltag;
     }
 
 }
@@ -194,15 +190,15 @@ void VisualServoing::readYamlApriltags()                                    // R
 {
     std::cout << "readYamlApriltags         [***** ] " << std::endl;
     // Read Yaml
-    cv::FileStorage fs(yaml_path_saved_tag_goals, cv::FileStorage::READ);
+    cv::FileStorage fs(yaml_path_saved_tag_goals_, cv::FileStorage::READ);
     if (!fs.isOpened())
     {
-        std::cerr << "failed to open " << yaml_path_saved_tag_goals << std::endl;
+        std::cerr << "failed to open " << yaml_path_saved_tag_goals_ << std::endl;
     }
     
     cv::FileNode tags = fs.root();
 
-    listApriltagSave.clear();
+    listApriltagSave_.clear();
 
     for (auto it = tags.begin(); it != tags.end(); ++it)
     {
@@ -234,7 +230,7 @@ void VisualServoing::readYamlApriltags()                                    // R
                 orientation[2],
                 orientation[3]);
         local_apriltag_save.orientation = temp_local_save;
-        listApriltagSave.push_back(local_apriltag_save);
+        listApriltagSave_.push_back(local_apriltag_save);
 
         geometry_msgs::msg::TransformStamped t;
 
@@ -332,20 +328,22 @@ void VisualServoing::readYamlTransformEEtoCAM()                                 
 {
     std::cout << "readYamlTransformEEtoCAM  [******] " << std::endl;
     // Read Yaml
-    cv::FileStorage fs(yaml_path_transform_EEtoCAM, cv::FileStorage::READ);
+    cv::FileStorage fs(yaml_path_transform_EEtoCAM_, cv::FileStorage::READ);
 
     // Info about Yaml file
     if (!fs.isOpened())
     {
-        std::cerr << "failed to open " << yaml_path_transform_EEtoCAM << std::endl;
+        std::cerr << "failed to open " << yaml_path_transform_EEtoCAM_ << std::endl;
         return;
     }
         
     double tx, ty, tz;
     double qw, qx, qy, qz;
     
-    fs["ee_frame"] >> ee_frame;
-    fs["camera_frame"] >> camera_frame;
+    fs["ee_frame"] >> ee_frame_;
+    fs["camera_frame"] >> camera_frame_;
+    std::cout<<"ee_frame_ = "<<ee_frame_<<std::endl;
+    std::cout<<"camera_frame_ = "<<camera_frame_<<std::endl;
     fs["tx"] >> tx;
     fs["ty"] >> ty;
     fs["tz"] >> tz;
@@ -353,18 +351,19 @@ void VisualServoing::readYamlTransformEEtoCAM()                                 
     fs["qx"] >> qx;
     fs["qy"] >> qy;
     fs["qz"] >> qz;
-        
+    
     Eigen::Vector3d t_EEtoCAM;
     t_EEtoCAM << tx, ty, tz;
     Eigen::Quaterniond r_EEtoCAM(qw, qx, qy, qz);
-    EEtoCAM.position = t_EEtoCAM;
-    EEtoCAM.orientation = r_EEtoCAM.toRotationMatrix();
+    r_EEtoCAM_ = r_EEtoCAM;
+    EEtoCAM_.position = t_EEtoCAM;
+    EEtoCAM_.orientation = r_EEtoCAM.toRotationMatrix();
 
     geometry_msgs::msg::TransformStamped t;
 
     t.header.stamp = this->get_clock()->now();
-    t.header.frame_id = ee_frame;
-    t.child_frame_id = camera_frame;
+    t.header.frame_id = ee_frame_;
+    t.child_frame_id = camera_frame_;
 
     t.transform.translation.x = tx;
     t.transform.translation.y = ty;
@@ -434,7 +433,7 @@ void VisualServoing::sat (
     }
 
     norme_angular = float(std::sqrt(omega_c[0]*omega_c[0] + omega_c[1]*omega_c[1] + omega_c[2]*omega_c[2]));
-    if (norme_linear > v_max_max){
+    if (norme_angular > omega_max_max){
         for (int i = 0; i < 3; i++) {
             v_c[i] = v_c[i] * (omega_max_max/norme_angular);
             omega_c[i] = omega_c[i] * (omega_max_max/norme_angular);
@@ -443,25 +442,24 @@ void VisualServoing::sat (
 }
 
 void VisualServoing::timer_callback(){
-    if (latest_visual_servoing_on.data == false){
-        position_current_step = 1;
+    if (latest_visual_servoing_on_.data == false){
+        position_current_step_ = 1;
         return;
     }
     double sum_position_apriltag_callback;
-    sum_position_apriltag_callback = apriltag.position[0] + apriltag.position[1] + apriltag.position[2];
+    sum_position_apriltag_callback = apriltag_.position[0] + apriltag_.position[1] + apriltag_.position[2];
     if (sum_position_apriltag_callback == 0.0){
-        geometry_msgs::msg::TwistStamped vel_to_pub;
-        vel_to_pub.header.stamp = this->now();
-        vel_to_pub.header.frame_id = "base_link";
-        vel_to_pub.twist.linear.x = 0.0;
-        vel_to_pub.twist.linear.y = 0.0;
-        vel_to_pub.twist.linear.z = 0.0;
-        vel_to_pub.twist.angular.x = 0.0;
-        vel_to_pub.twist.angular.y = 0.0;
-        vel_to_pub.twist.angular.z = 0.0;
-        visual_servoing_velocity_pub->publish(vel_to_pub);
-        position_saved_step = 0;
-        position_current_step = 1;
+        vel_to_pub_.header.stamp = this->now();
+        vel_to_pub_.header.frame_id = "base_link";
+        vel_to_pub_.twist.linear.x = 0.0;
+        vel_to_pub_.twist.linear.y = 0.0;
+        vel_to_pub_.twist.linear.z = 0.0;
+        vel_to_pub_.twist.angular.x = 0.0;
+        vel_to_pub_.twist.angular.y = 0.0;
+        vel_to_pub_.twist.angular.z = 0.0;
+        visual_servoing_velocity_pub_->publish(vel_to_pub_);
+        position_saved_step_ = 0;
+        position_current_step_ = 1;
     }
     
     else{
@@ -473,65 +471,64 @@ void VisualServoing::timer_callback(){
         // param #3 - transformation of Camera's frame to Tag frame saved                                           // OK
         Eigen::Vector3d t_CAMtoTAGd;
         Eigen::Quaterniond r_CAMtoTAGd;
-        number_of_position_saved = 0;
+        number_of_position_saved_ = 0;
 
             // param #3.1 - check how many apriltag positions have been learnt based on the current apriltag's ID read by the camera
-        for (ApriltagSave apriltag_saved : listApriltagSave) {
-            if (apriltag_saved.tag_id == apriltag.tag_id){
-                number_of_position_saved = number_of_position_saved + 1;
+        for (ApriltagSave apriltag_saved : listApriltagSave_) {
+            if (apriltag_saved.tag_id == apriltag_.tag_id){
+                number_of_position_saved_ = number_of_position_saved_ + 1;
             }
         }
 
-        if (number_of_position_saved == 0){                              // if "saved_tag_goals.yaml" don't have position saved for the current apriltag's id read by the camera
+        if (number_of_position_saved_ == 0){                              // if "saved_tag_goals.yaml" don't have position saved for the current apriltag's id read by the camera
             std::cout << "[timer_callback] 'saved_tag_goals.yaml' don't have position saved for the current apriltag's id read by the camera => exit computation step" << std::endl;
             return;                                              // => exit computation step
         }
 
             // param #3.2 - Read the Apriltag position saved based on the values read previously
-        position_saved_step = 0;
-        for (auto it = listApriltagSave.rbegin(); it != listApriltagSave.rend(); ++it){             // reverse iterator to read the last saved position first
+        position_saved_step_ = 0;
+        for (auto it = listApriltagSave_.rbegin(); it != listApriltagSave_.rend(); ++it){             // reverse iterator to read the last saved position first
             const ApriltagSave& apriltag_saved = *it;
-            if (apriltag_saved.tag_id == apriltag.tag_id){
-                position_saved_step = position_saved_step+1;
-                if (position_saved_step == position_current_step || position_current_step == number_of_position_saved){
+            if (apriltag_saved.tag_id == apriltag_.tag_id){
+                position_saved_step_ = position_saved_step_+1;
+                if (position_saved_step_ == position_current_step_ || position_current_step_ == number_of_position_saved_){
                     t_CAMtoTAGd = apriltag_saved.position;
                     r_CAMtoTAGd = apriltag_saved.orientation;
-                    CAMtoTAGd.position = t_CAMtoTAGd;
-                    CAMtoTAGd.orientation = r_CAMtoTAGd.toRotationMatrix();
+                    CAMtoTAGd_.position = t_CAMtoTAGd;
+                    CAMtoTAGd_.orientation = r_CAMtoTAGd.toRotationMatrix();
+
+                    // displays the target position in RViz
+                    geometry_msgs::msg::TransformStamped t;
+
+                    t.header.stamp = this->get_clock()->now();
+                    t.header.frame_id = "camera_link";
+                    t.child_frame_id = "saved_tag";
+
+                    t.transform.translation.x = t_CAMtoTAGd[0];
+                    t.transform.translation.y = t_CAMtoTAGd[1];
+                    t.transform.translation.z = t_CAMtoTAGd[2];
+                    t.transform.rotation.x = r_CAMtoTAGd.x();
+                    t.transform.rotation.y = r_CAMtoTAGd.y();
+                    t.transform.rotation.z = r_CAMtoTAGd.z();
+                    t.transform.rotation.w = r_CAMtoTAGd.w();
+                    tf_static_broadcaster_->sendTransform(t);
+
                 }
             }
         }
-                
-        geometry_msgs::msg::TransformStamped t;
-
-        t.header.stamp = this->get_clock()->now();
-        t.header.frame_id = "camera_link";
-        t.child_frame_id = "saved_tag";
-
-        t.transform.translation.x = t_CAMtoTAGd[0];
-        t.transform.translation.y = t_CAMtoTAGd[1];
-        t.transform.translation.z = t_CAMtoTAGd[2];
-        t.transform.rotation.x = r_CAMtoTAGd.x();
-        t.transform.rotation.y = r_CAMtoTAGd.y();
-        t.transform.rotation.z = r_CAMtoTAGd.z();
-        t.transform.rotation.w = r_CAMtoTAGd.w();
-
-        tf_static_broadcaster_->sendTransform(t);
 
         // param #4 - transformation of Camera's frame to Tag frame currently read                                  // OK
         // autre option : passer par le "topic /tag_detector"
         Eigen::Vector3d t_CAMtoTAG;
-        t_CAMtoTAG = apriltag.position;
+        t_CAMtoTAG = apriltag_.position;
         Eigen::Quaterniond r_CAMtoTAG;
-        r_CAMtoTAG = apriltag.orientation;
-        CAMtoTAG.position = t_CAMtoTAG;
-        CAMtoTAG.orientation = r_CAMtoTAG.toRotationMatrix();
+        r_CAMtoTAG = apriltag_.orientation;
+        CAMtoTAG_.position = t_CAMtoTAG;
+        CAMtoTAG_.orientation = r_CAMtoTAG.toRotationMatrix();
 
-        CAMtoTAG.position = t_CAMtoTAG;
-        CAMtoTAG.orientation = r_CAMtoTAG.toRotationMatrix();
-        
         // param #5 - transformation of robot Base's frame to EE's frame currently read                             // OK
-        auto temp_BtoEE = tf_buffer_->lookupTransform("base_link", "end_effector_link",tf2::TimePointZero);
+       
+        auto temp_BtoEE = tf_buffer_->lookupTransform("base_link", ee_frame_,tf2::TimePointZero);
         Eigen::Vector3d t_BtoEE;
         t_BtoEE <<  temp_BtoEE.transform.translation.x,
                     temp_BtoEE.transform.translation.y,
@@ -541,25 +538,25 @@ void VisualServoing::timer_callback(){
                     temp_BtoEE.transform.rotation.x,
                     temp_BtoEE.transform.rotation.y,
                     temp_BtoEE.transform.rotation.z);
-        BtoEE.position = t_BtoEE;
-        BtoEE.orientation = r_BtoEE.toRotationMatrix();
+        BtoEE_.position = t_BtoEE;
+        BtoEE_.orientation = r_BtoEE.toRotationMatrix();
         
         // 1 - Computation velocity of tagEtag_in_cam ************************************************************************************************************************
         Eigen::Vector3d velocity_of_tagEtag_in_cam;
-        velocity_of_tagEtag_in_cam = lambda * (CAMtoTAGd.position - CAMtoTAG.position);
+        velocity_of_tagEtag_in_cam = lambda_ * (CAMtoTAGd_.position - CAMtoTAG_.position);
         
         TransformHelper TAGtoCAM;
-        TAGtoCAM.orientation = CAMtoTAG.orientation.transpose();
+        TAGtoCAM.orientation = CAMtoTAG_.orientation.transpose();
         TransformHelper TAGtoTAGd;
-        TAGtoTAGd.orientation = TAGtoCAM.orientation*CAMtoTAGd.orientation;
+        TAGtoTAGd.orientation = TAGtoCAM.orientation*CAMtoTAGd_.orientation;
 
         Eigen::AngleAxis< double > r_TAGtoTAGd_aa (TAGtoTAGd.orientation);
         Eigen::Vector3d TAG_theta_u = r_TAGtoTAGd_aa.angle() * r_TAGtoTAGd_aa.axis();
 
         Eigen::Vector3d CAM_theta_u;
-        CAM_theta_u = CAMtoTAG.orientation * TAG_theta_u;
+        CAM_theta_u = CAMtoTAG_.orientation * TAG_theta_u;
         Eigen::Vector3d omega_of_tagEtag_in_cam;
-        omega_of_tagEtag_in_cam = lambda * CAM_theta_u;
+        omega_of_tagEtag_in_cam = lambda_ * CAM_theta_u;
 
         // 2 - Computation velocity of tagEee_in_b ************************************************************************************************************************
         Eigen::Vector3d velocity_of_tagEcam_in_tag = -velocity_of_tagEtag_in_cam;
@@ -567,60 +564,52 @@ void VisualServoing::timer_callback(){
         
         // 3 - Computation velocity of eeEee_in_b************************************************************************************************************************
         Eigen::Vector3d velocity_of_ee_in_cam;
-        velocity_of_ee_in_cam = velocity_of_tagEee_in_b+((EEtoCAM.orientation*EEtoCAM.position)+CAMtoTAG.position).cross(-omega_of_tagEtag_in_cam);
+        velocity_of_ee_in_cam = velocity_of_tagEee_in_b +((EEtoCAM_.orientation*EEtoCAM_.position)+CAMtoTAG_.position).cross(-omega_of_tagEtag_in_cam);
         
-        Eigen::Vector3d velocity_of_ee_in_b;
-        Eigen::Vector3d omega_of_ee_in_b;
-        velocity_of_ee_in_b = (BtoEE.orientation*EEtoCAM.orientation)*velocity_of_ee_in_cam;
-        omega_of_ee_in_b = (BtoEE.orientation*EEtoCAM.orientation)*(-omega_of_tagEtag_in_cam);
+        velocity_of_ee_in_b_ =  ( (BtoEE_.orientation*EEtoCAM_.orientation)*velocity_of_ee_in_cam );
+        omega_of_ee_in_b_ = ( (BtoEE_.orientation*EEtoCAM_.orientation)*(-omega_of_tagEtag_in_cam) );
         
         // Saturation
-        float v_max_max = command_max_linear_velocity_;                                                       // 0.2
-        float characteristic_lenght = 0.5;                                                                    // 0.5
-        float omega_max_max = v_max_max/characteristic_lenght;                                                // option #2 : omega_max_max = command_max_angular_velocity_;
-        sat(velocity_of_ee_in_b, omega_of_ee_in_b, v_max_max,omega_max_max);
+        float v_max_max = command_max_linear_velocity_;
+        float omega_max_max = command_max_angular_velocity_;
+        sat(velocity_of_ee_in_b_, omega_of_ee_in_b_, v_max_max,omega_max_max);
         
-        // Normalization
-        velocity_of_ee_in_b = velocity_of_ee_in_b / v_max_max;
-        omega_of_ee_in_b = omega_of_ee_in_b / omega_max_max;
+        // Scaling between -1.0 and 1.0
+        velocity_of_ee_in_b_ = velocity_of_ee_in_b_ / v_max_max;
+        omega_of_ee_in_b_ = omega_of_ee_in_b_ / omega_max_max;
 
-        float error_position;
-        error_position = abs(velocity_of_ee_in_b[0]) + abs(velocity_of_ee_in_b[1]) + abs(velocity_of_ee_in_b[2]);
-        float error_orientation;
-        error_orientation = abs(omega_of_ee_in_b[0]) + abs(omega_of_ee_in_b[1]) + abs(omega_of_ee_in_b[2]);
+        // filter
+        velocity_of_ee_in_b_ = 0.9 * old_velocity_of_ee_in_b_ + 0.1* velocity_of_ee_in_b_;
+        omega_of_ee_in_b_ = 0.9 * old_omega_of_ee_in_b_ + 0.1 * omega_of_ee_in_b_;
+
+        old_velocity_of_ee_in_b_ = velocity_of_ee_in_b_;
+        old_omega_of_ee_in_b_ = omega_of_ee_in_b_;
         
-        if (error_position<tolerance_linear && error_orientation<tolerance_angular && position_current_step<number_of_position_saved){
-            position_current_step = position_current_step+1;
+        float error_position;
+        error_position = abs(velocity_of_ee_in_b_[0]) + abs(velocity_of_ee_in_b_[1]) + abs(velocity_of_ee_in_b_[2]);
+        float error_orientation;
+        error_orientation = abs(omega_of_ee_in_b_[0]) + abs(omega_of_ee_in_b_[1]) + abs(omega_of_ee_in_b_[2]);
+        
+        if (error_position<tolerance_linear_ && error_orientation<tolerance_angular_ && position_current_step_<number_of_position_saved_){
+            position_current_step_ = position_current_step_+1;
+
         }
+
         // publication
         //  outputs : 
         //      -> velocity_of_ee_in_b[3]
         //      -> omega_of_ee_in_b[3]
-        geometry_msgs::msg::TwistStamped vel_to_pub;
-        vel_to_pub.header.stamp = this->now();
-        vel_to_pub.header.frame_id = "base_link";
+        vel_to_pub_.header.stamp = this->now();
+        vel_to_pub_.header.frame_id = "base_link";
 
-        vel_to_pub.twist.linear.x = velocity_of_ee_in_b[0];
-        vel_to_pub.twist.linear.y = velocity_of_ee_in_b[1];
-        vel_to_pub.twist.linear.z = velocity_of_ee_in_b[2];
-        vel_to_pub.twist.angular.x = omega_of_ee_in_b[0];
-        vel_to_pub.twist.angular.y = omega_of_ee_in_b[1];
-        vel_to_pub.twist.angular.z = omega_of_ee_in_b[2];
+        vel_to_pub_.twist.linear.x = velocity_of_ee_in_b_[0];
+        vel_to_pub_.twist.linear.y = velocity_of_ee_in_b_[1];
+        vel_to_pub_.twist.linear.z = velocity_of_ee_in_b_[2];
+        vel_to_pub_.twist.angular.x = omega_of_ee_in_b_[0];
+        vel_to_pub_.twist.angular.y = omega_of_ee_in_b_[1];
+        vel_to_pub_.twist.angular.z = omega_of_ee_in_b_[2];
 
-        visual_servoing_velocity_pub->publish(vel_to_pub);
-
-        // Débug
-        geometry_msgs::msg::TwistStamped error_pub;
-        error_pub.header.stamp = this->now();
-        error_pub.header.frame_id = "base_link";
-
-        error_pub.twist.linear.x = abs(velocity_of_tagEtag_in_cam[0]/lambda);
-        error_pub.twist.linear.y = abs(velocity_of_tagEtag_in_cam[1]/lambda);
-        error_pub.twist.linear.z = abs(velocity_of_tagEtag_in_cam[2]/lambda);
-        error_pub.twist.angular.x = abs(CAM_theta_u[0]);
-        error_pub.twist.angular.y = abs(CAM_theta_u[1]);
-        error_pub.twist.angular.z = abs(CAM_theta_u[2]);
-        visual_servoing_error_pub->publish(error_pub);
+        visual_servoing_velocity_pub_->publish(vel_to_pub_);
     }
 }
 
