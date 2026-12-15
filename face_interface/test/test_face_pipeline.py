@@ -16,7 +16,7 @@ import pytest
 import rclpy
 from rclpy.executors import SingleThreadedExecutor
 from sensor_msgs.msg import Joy
-from std_msgs.msg import String
+from std_msgs.msg import Float64MultiArray, String
 import yaml
 
 
@@ -28,6 +28,7 @@ class Pipeline:
         self.publisher = node.create_publisher(Joy, topic, 10)
         self.commands = []
         self.requests = []
+        self.gripper_commands = []
 
     def wait(self, predicate, on_tick=None):
         deadline = time.monotonic() + 10.0
@@ -45,18 +46,16 @@ class Pipeline:
         while time.monotonic() < deadline:
             self.executor.spin_once(timeout_sec=0.01)
 
-    def message(self, axes, pressed=False, buttons=None):
+    def message(self, axes, buttons=(0, 0, 0)):
         message = Joy()
         message.header.stamp = self.node.get_clock().now().to_msg()
         message.axes = [float(value) for value in axes]
-        message.buttons = list(buttons) if buttons is not None else [0] * 12
-        if pressed:
-            message.buttons[11] = 1
+        message.buttons = list(buttons)
         return message
 
-    def send(self, axes, pressed=False, buttons=None):
+    def send(self, axes, buttons=(0, 0, 0)):
         previous_count = len(self.commands)
-        self.publisher.publish(self.message(axes, pressed, buttons))
+        self.publisher.publish(self.message(axes, buttons))
         self.wait(lambda: len(self.commands) > previous_count)
         return self.commands[-1]
 
@@ -93,6 +92,9 @@ def pipeline(tmp_path):
                 TwistStamped, params['output_topic'], observer.commands.append, 10),
             node.create_subscription(
                 String, params['mode_request_topic'], observer.requests.append, 10),
+            node.create_subscription(
+                Float64MultiArray, params['gripper_command_topic'],
+                observer.gripper_commands.append, 10),
         ]
         observer.wait(lambda: (
             observer.publisher.get_subscription_count() == 1
@@ -100,7 +102,7 @@ def pipeline(tmp_path):
         ))
         # DDS graph discovery can precede reader/writer matching.
         observer.wait(lambda: bool(observer.commands), on_tick=lambda: (
-            observer.publisher.publish(observer.message([0.0] * 4))))
+            observer.publisher.publish(observer.message([0.0, 0.0]))))
         observer.pump()
         yield observer
     finally:
@@ -120,8 +122,8 @@ def pipeline(tmp_path):
         log.close()
 
 
-def _assert_command(command, linear, angular):
-    assert command.header.frame_id == 'base_link'
+def _assert_command(command, linear, angular, frame_id='base_link'):
+    assert command.header.frame_id == frame_id
     assert command.header.stamp.sec > 0
     vector = command.twist.linear
     assert [vector.x, vector.y, vector.z] == pytest.approx(linear, abs=1e-6)
@@ -130,30 +132,58 @@ def _assert_command(command, linear, angular):
 
 
 def test_translation_mapping_dead_zone_saturation_and_missing_axes(pipeline):
+    # B1 maps inverted axis 1 to X and axis 0 to Y. Full scale is 0.4.
     for axes, expected in (
-        ([0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0]),
-        ([0.049, -0.049, 0.0, 0.049], [0.0, 0.0, 0.0]),
-        ([0.05, -0.05, 0.0, 0.05], [0.0, 0.0, 0.0]),
-        ([0.525, -0.525, 1.0, 0.525], [-0.5, -0.5, 0.5]),
-        ([-1.0, 1.0, 0.0, -1.0], [1.0, 1.0, -1.0]),
-        ([-2.0, 2.0, 0.0, 2.0], [-1.0, 1.0, -1.0]),
+        ([0.0, 0.0], [0.0, 0.0, 0.0]),
+        ([0.19, -0.19], [0.0, 0.0, 0.0]),
+        ([0.2, -0.2], [0.0, 0.0, 0.0]),
+        ([0.6, -0.6], [0.2, 0.2, 0.0]),
+        ([-1.0, 1.0, 1.0], [-0.4, -0.4, 0.0]),
+        ([2.0, -2.0], [0.4, 0.4, 0.0]),
         ([], [0.0, 0.0, 0.0]),
-        ([1.0], [0.0, 0.0, 1.0]),
+        ([1.0], [0.0, 0.4, 0.0]),
     ):
         _assert_command(pipeline.send(axes, buttons=[]), expected, [0.0] * 3)
 
 
-def test_button_edges_switch_modes_without_geometric_requests(pipeline):
-    axes = [0.525, -1.0, 1.0, -0.525]
-    expected = [0.5, -1.0, 0.5]
-    _assert_command(pipeline.send(axes), expected, [0.0] * 3)
-    _assert_command(pipeline.send(axes, pressed=True), [0.0] * 3, expected)
-    for _ in range(3):
-        _assert_command(pipeline.send(axes, pressed=True), [0.0] * 3, expected)
-    _assert_command(pipeline.send([0.0] * 4), [0.0] * 3, [0.0] * 3)
-    _assert_command(pipeline.send(axes), [0.0] * 3, expected)
-    _assert_command(pipeline.send(axes, pressed=True), expected, [0.0] * 3)
-    # Other buttons are deliberately unassigned, including geometric controls.
-    _assert_command(pipeline.send(axes, buttons=[1] * 11 + [0]), expected, [0.0] * 3)
+def test_button_edges_cycle_modes_and_control_snake_and_gripper(pipeline):
+    axes = [0.6, -1.0]
+    zero = [0.0, 0.0, 0.0]
+    mode_button = (0, 0, 1)
+    snake_button = (1, 0, 0)
+    gripper_button = (0, 1, 0)
+    b1 = ([0.4, 0.2, 0.0], zero, 'base_link')
+    b2 = ([0.0, 0.0, -0.4], [0.0, 0.0, 0.2], 'effector_frame')
+    b3 = (zero, [0.2, -0.4, 0.0], 'effector_frame')
+
+    _assert_command(pipeline.send(axes), *b1)
+    _assert_command(pipeline.send(axes, mode_button), *b2)
+    _assert_command(pipeline.send(axes, mode_button), *b2)
+    _assert_command(pipeline.send(axes), *b2)
+    _assert_command(pipeline.send(axes, mode_button), *b3)
+    _assert_command(pipeline.send(axes), *b3)
+    _assert_command(pipeline.send(axes, mode_button), *b1)
+    _assert_command(pipeline.send(axes, buttons=[0, 0, 0] + [1] * 9), *b1)
     pipeline.pump()
     assert pipeline.requests == []
+    assert pipeline.gripper_commands == []
+
+    _assert_command(pipeline.send(axes, snake_button), *b1)
+    pipeline.wait(lambda: bool(pipeline.requests))
+    pipeline.send(axes, snake_button)
+    pipeline.pump()
+    assert [request.data for request in pipeline.requests] == ['geometric/snake']
+    pipeline.send(axes)
+    pipeline.wait(lambda: len(pipeline.requests) >= 2)
+
+    _assert_command(pipeline.send(axes, gripper_button), *b1)
+    pipeline.wait(lambda: bool(pipeline.gripper_commands))
+    pipeline.send(axes, gripper_button)
+    pipeline.send(axes)
+    pipeline.pump()
+    assert [list(command.data) for command in pipeline.gripper_commands] == [[1.1]]
+    pipeline.send(axes, gripper_button)
+    pipeline.wait(lambda: len(pipeline.gripper_commands) >= 2)
+    pipeline.pump()
+    assert [request.data for request in pipeline.requests] == ['geometric/snake', 'geometric/both']
+    assert [list(command.data) for command in pipeline.gripper_commands] == [[1.1], [0.2]]

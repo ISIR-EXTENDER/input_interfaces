@@ -128,11 +128,12 @@ mode maps are the same in all five files:
 | B2 | Angular Z | Linear Z | Zero |
 | B3 | Angular X | Angular Y | Zero |
 
-All gains are `1.0`. The mapper applies a per-axis dead zone of `0.2`, then
-scales linearly to saturation at input magnitude `1.0`. The driver applies no
-dead zone and repeats at `50 Hz`. Missing axes and buttons are treated as zero
-and released. Linear motion uses the base-frame convention; angular motion in B2
-and B3 uses the manager's `effector_frame` for both robots.
+The mapper applies a per-axis dead zone of `0.2`, then scales linearly to
+saturation at input magnitude `1.0`. Each mapped axis uses its configured scale
+and the mapper's default overall gain of `0.4`. The driver applies no dead zone
+and repeats at `50 Hz`. Missing axes and buttons are treated as zero and released.
+Linear motion uses the base-frame convention; angular motion in B2 and B3 uses
+the manager's `effector_frame` for both robots.
 
 The gripper button toggles between open and closed positions: `0.2` / `1.1`
 for Explorer and `0.0` / `0.8` for Kinova. A Snake button sends
@@ -228,7 +229,8 @@ ros2 topic pub --once /joy/playability sensor_msgs/msg/Joy \
   "{axes: [0.0, 1.0], buttons: []}"
 ```
 
-The initial B1 mode should produce linear X `1.0` and zero on other axes.
+In the default Explorer profile, B1 inverts Joy axis 1 for linear X. This sample
+produces linear X `-0.4` and zero for all other components.
 With PlayAbility, inspect `/joy/playability`, `/face_joystick_cartesian_command`,
 `/joystick_mapper/active_mode`, and, when the manager runs, `/cartesian_command`.
 Check directions, mode changes, gripper and Snake controls in simulation before
@@ -236,10 +238,9 @@ using the robot. Explorer's configured input timeout is `0.2 s`; the rate limite
 also affects stopping time. The timeout cannot detect a tracking loss if
 PlayAbility continues publishing nonzero Joy values.
 
-The synthetic Joy pipeline tests still assert the previous two-mode default and
-`0.05` dead zone; they must be updated for the current default profile. The
-four alternative profiles and real PlayAbility/robot behavior are not covered.
-To run the current suite after building:
+The synthetic Joy pipeline tests cover the default Explorer profile's axis
+mapping, dead zone, saturation, mode cycle, Snake requests and gripper commands.
+To run the suite after building:
 
 ```bash
 cd /home/emoullet/dev/extender_workspace

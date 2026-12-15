@@ -16,7 +16,7 @@ joystick_mapper:
       b1:
         angular_output_frame_id: base_link
         axes:
-          linear_x: {index: 1, scale: 1.0}
+          linear_x: {index: 1, scale: -1.0}
           linear_y: {index: 0, scale: 1.0}
           linear_z: {index: -1, scale: 1.0}
           angular_x: {index: -1, scale: 1.0}
