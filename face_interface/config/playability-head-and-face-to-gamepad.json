@@ -1,0 +1,128 @@
+{
+  "profiles": [
+    {
+      "name": "Head and Face to Gamepad",
+      "mappings": [
+        {
+          "input": {
+            "type": "headMotion",
+            "code": "yaw",
+            "settings": {}
+          },
+          "output": {
+            "type": "axis",
+            "code": "leftX",
+            "value": 0
+          },
+          "description": "Move left/right",
+          "id": 0,
+          "position": 0
+        },
+        {
+          "input": {
+            "type": "headMotion",
+            "code": "pitch",
+            "settings": {
+              "threshold": "0.4"
+            }
+          },
+          "output": {
+            "type": "axis",
+            "code": "leftY",
+            "value": 0
+          },
+          "description": "Move up/down",
+          "id": 1,
+          "position": 1
+        },
+        {
+          "input": {
+            "type": "faceLandmark",
+            "code": "mouthSmileLeft",
+            "settings": {
+              "threshold": "51"
+            }
+          },
+          "output": {
+            "type": "button",
+            "code": "A",
+            "value": true
+          },
+          "description": "Action 1",
+          "mute": false,
+          "id": 2,
+          "position": 2
+        },
+        {
+          "input": {
+            "type": "faceLandmark",
+            "code": "browInnerUp",
+            "settings": {
+              "threshold": "54"
+            }
+          },
+          "output": {
+            "type": "button",
+            "code": "B",
+            "value": true
+          },
+          "description": "Action 2",
+          "mute": false,
+          "id": 3,
+          "position": 3
+        },
+        {
+          "input": {
+            "type": "",
+            "code": "",
+            "settings": {}
+          },
+          "output": {
+            "type": "setting",
+            "code": "toggleOutput",
+            "value": true
+          },
+          "description": "",
+          "id": 4,
+          "position": 4
+        },
+        {
+          "input": {
+            "type": "",
+            "code": "",
+            "settings": {}
+          },
+          "output": {
+            "type": "setting",
+            "code": "calibrateHeadStick",
+            "value": false
+          },
+          "description": "",
+          "id": 5,
+          "position": 5
+        },
+        {
+          "input": {
+            "type": "faceLandmark",
+            "code": "mouthPucker",
+            "settings": {
+              "threshold": "70"
+            }
+          },
+          "output": {
+            "type": "button",
+            "code": "X",
+            "value": true
+          },
+          "description": "",
+          "mute": false,
+          "id": 6,
+          "position": 6
+        }
+      ]
+    }
+  ],
+  "profileHistory": [
+    "Head and Face to Gamepad"
+  ]
+}

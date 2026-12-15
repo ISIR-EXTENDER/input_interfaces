@@ -48,11 +48,22 @@ gio mime x-scheme-handler/playability playability.desktop
 playability
 ```
 
-Enable PlayAbility's virtual Xbox controller before starting the ROS driver.
-You can import a reference profile by clicking the
-[PlayAbility reference profile link](https://www.playability.gg/profile/92e7462a-fa81-4cb9-b297-55512ce2b5a6).
-Select **Auto-start face detection** in PlayAbility so the interface starts
-without additional manual steps.
+Import the **Head and Face to Gamepad** profile once on each PlayAbility installation:
+
+1. Sign in to PlayAbility, open the
+   [shared reference profile](https://www.playability.gg/profile/92e7462a-fa81-4cb9-b297-55512ce2b5a6),
+   and allow the browser to open PlayAbility.
+2. In **Import Shared Profile**, choose **Add as new profile** and select **Import**.
+   If the profile is already present, select it from **Profiles**.
+3. Load the profile and enable the virtual Xbox controller and **Face Detection**.
+   In **Mapping**, check the left stick and buttons **A**, **B**, and **X** before
+   starting the ROS driver. Enable **Auto-start face detection** for future launches.
+
+With PlayAbility Pro, you can import the
+[included JSON backup](config/playability-head-and-face-to-gamepad.json) from
+**Settings → General → Profile backup → Import All Profiles**. Select the imported
+profile in **Profiles** and check its mappings as above. PlayAbility skips any
+profile whose name already exists.
 
 Build the package and its dependencies:
 
