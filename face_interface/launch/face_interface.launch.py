@@ -30,15 +30,22 @@ def _launch_nodes(context):
             output='screen',
         ))
 
+    if not start_joy and not start_mapper:
+        return actions
+
+    with Path(config_file).open(encoding='utf-8') as stream:
+        parameters = yaml.safe_load(stream)
+    try:
+        mapper_parameters = parameters['joystick_mapper']['ros__parameters']
+    except (KeyError, TypeError):
+        mapper_parameters = None
+    if not isinstance(mapper_parameters, dict):
+        raise ValueError(
+            f'{config_file}: expected a mapping at joystick_mapper.ros__parameters'
+        )
+
     if start_joy:
-        with Path(config_file).open(encoding='utf-8') as stream:
-            parameters = yaml.safe_load(stream)
-        try:
-            joy_topic = parameters['joystick_mapper']['ros__parameters']['joy_topic']
-        except (KeyError, TypeError) as error:
-            raise ValueError(
-                f'{config_file}: expected joystick_mapper.ros__parameters.joy_topic'
-            ) from error
+        joy_topic = mapper_parameters.get('joy_topic')
         if not isinstance(joy_topic, str) or not joy_topic.strip():
             raise ValueError(f'{config_file}: joy_topic must be a non-empty string')
 
@@ -53,7 +60,7 @@ def _launch_nodes(context):
     if start_mapper:
         actions.append(Node(
             package='joystick_mapper', executable='joystick_mapper_node',
-            name='joystick_mapper', output='screen', parameters=[config_file],
+            name='face_joystick_mapper', output='screen', parameters=[mapper_parameters],
         ))
 
     return actions

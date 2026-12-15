@@ -50,7 +50,7 @@ def _nodes(actions):
     return result
 
 
-def _parameter_files(node, context):
+def _parameters(node, context):
     # Jazzy has no public pre-execution accessor for normalized parameters.
     return list(evaluate_parameters(context, vars(node)['_Node__parameters']))
 
@@ -75,17 +75,19 @@ def test_default_launch_uses_installed_assets_and_one_dead_zone():
         'device_name': 'Xbox 360 Controller', 'deadzone': 0.0, 'autorepeat_rate': 50.0,
     }
     assert mapper['joy_topic'] == '/joy/playability'
-    assert mapper['output_topic'] == '/joystick_cartesian_command'
-    assert mapper['deadzone'] == 0.05
-    assert mapper['modes']['names'] == ['translation', 'rotation']
-    assert mapper['local_mode_button_index'] == 11
-    assert mapper['local_mode_button_mode'] == 'toggle'
-    for button in ('jaco', 'snake', 'home', 'gripper'):
-        assert mapper[button + '_button_index'] == -1
+    mapper_parameters, = _parameters(nodes['joystick_mapper_node'], context)
+    assert mapper_parameters['joy_topic'] == mapper['joy_topic']
+    assert mapper_parameters['output_topic'] == '/face_joystick_cartesian_command'
+    assert mapper_parameters['deadzone'] == 0.2
+    assert mapper_parameters['modes.names'] == ('b1', 'b2', 'b3')
+    assert mapper_parameters['local_mode_button_index'] == 2
+    assert mapper_parameters['local_mode_button_mode'] == 'toggle'
+    assert mapper_parameters['snake_button_index'] == 0
+    assert mapper_parameters['gripper_button_index'] == 1
+    assert _parameters(nodes['game_controller_node'], context) == [config_file]
     assert _remappings(nodes['game_controller_node'], context) == [
         ('joy', mapper['joy_topic'])]
     for node in nodes.values():
-        assert _parameter_files(node, context) == [config_file]
         assert Path(ExecutableInPackage(
             package=node.node_package, executable=node.node_executable).perform(context)).is_file()
 
@@ -93,7 +95,7 @@ def test_default_launch_uses_installed_assets_and_one_dead_zone():
                  if isinstance(action, ExecuteProcess) and not isinstance(action, Node)]
     assert len(processes) == 1
     assert [perform_substitutions(context, part) for part in processes[0].cmd] == [
-        'flatpak', 'run', 'com.playability.playAbility']
+        'playability']
 
 
 @pytest.mark.parametrize('playability,joy,mapper', list(product([False, True], repeat=3)))
@@ -117,20 +119,29 @@ def test_startup_options_and_driver_delay(playability, joy, mapper):
             'game_controller_node']
 
 
-def test_custom_configuration_connects_driver_and_mapper(tmp_path):
+@pytest.mark.parametrize('start_joy', [True, False])
+def test_custom_configuration_loads_mapper_parameters(tmp_path, start_joy):
     config = yaml.safe_load((_share() / 'config' / 'explorer_face_params.yaml').read_text())
     config['joy_playability']['ros__parameters']['device_name'] = 'Custom Controller'
     config['joystick_mapper']['ros__parameters']['joy_topic'] = '/custom/face_joy'
     config['joystick_mapper']['ros__parameters']['output_topic'] = '/custom/command'
     path = tmp_path / 'face.yaml'
     path.write_text(yaml.safe_dump(config))
-    context, actions = _resolve({'config_file': str(path), 'start_playability': 'false'})
-    nodes = _nodes(actions)
-    assert len(nodes) == 2
-    for node in nodes:
-        assert _parameter_files(node, context) == [path]
-    driver = next(node for node in nodes if node.node_executable == 'game_controller_node')
-    assert _remappings(driver, context) == [('joy', '/custom/face_joy')]
+    context, actions = _resolve({
+        'config_file': str(path),
+        'start_playability': 'false',
+        'start_joy': str(start_joy).lower(),
+    })
+    nodes = {node.node_executable: node for node in _nodes(actions)}
+    mapper_parameters, = _parameters(nodes['joystick_mapper_node'], context)
+    assert mapper_parameters['joy_topic'] == '/custom/face_joy'
+    assert mapper_parameters['output_topic'] == '/custom/command'
+    if start_joy:
+        driver = nodes['game_controller_node']
+        assert _parameters(driver, context) == [path]
+        assert _remappings(driver, context) == [('joy', '/custom/face_joy')]
+    else:
+        assert 'game_controller_node' not in nodes
 
 
 @pytest.mark.parametrize('topic', [None, '', 12])
@@ -141,3 +152,10 @@ def test_invalid_driver_topic_has_a_clear_error(tmp_path, topic):
     }))
     with pytest.raises(ValueError, match='joy_topic'):
         _resolve({'config_file': str(path)})
+
+
+def test_mapper_only_rejects_an_invalid_parameter_section(tmp_path):
+    path = tmp_path / 'invalid.yaml'
+    path.write_text('joystick_mapper: {ros__parameters: []}\n')
+    with pytest.raises(ValueError, match=r'joystick_mapper\.ros__parameters'):
+        _resolve({'config_file': str(path), 'start_joy': 'false'})

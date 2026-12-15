@@ -93,9 +93,11 @@ PlayAbility is ready. If PlayAbility is already running, add
 | `start_joy` | `true` | Set to `false` to provide Joy messages yourself. |
 | `start_mapper` | `true` | Set to `false` if robot bringup starts the mapper. |
 
-The driver uses the mapper's `joy_topic` from the selected YAML. Change
-`joy_playability.ros__parameters.device_name` if the virtual controller has a
-different name; list devices with `ros2 run joy joy_enumerate_devices`.
+The standalone mapper runs as `/face_joystick_mapper` and loads the selected
+YAML's `joystick_mapper.ros__parameters` section. The driver uses the mapper's
+`joy_topic` from that section. Change `joy_playability.ros__parameters.device_name`
+if the virtual controller has a different name. List devices with
+`ros2 run joy joy_enumerate_devices`.
 
 ## Profiles and controls
 
