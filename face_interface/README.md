@@ -130,7 +130,7 @@ All gains are `1.0`. The mapper applies a per-axis dead zone of `0.2`, then
 scales linearly to saturation at input magnitude `1.0`. The driver applies no
 dead zone and repeats at `50 Hz`. Missing axes and buttons are treated as zero
 and released. Linear motion uses the base-frame convention; angular motion in B2
-and B3 uses `effector_frame` for Explorer and `end_effector_link` for Kinova.
+and B3 uses the manager's `effector_frame` for both robots.
 
 The gripper button toggles between open and closed positions: `0.2` / `1.1`
 for Explorer and `0.0` / `0.8` for Kinova. A Snake button sends
@@ -187,21 +187,13 @@ To use a different Explorer profile, replace the filename in **both** terminals.
 The physical `joy_node` started by robot bringup publishes `/joy`; the face
 mapper subscribes to `/joy/playability`.
 
-For Kinova with fake hardware, use either Kinova profile in both terminals.
-The manager also needs its tool-frame name changed to match these profiles;
-otherwise it discards the entire B2/B3 command, including linear Z. In the first
-prepared terminal:
+For Kinova with fake hardware, use either Kinova profile in both terminals. In
+the first prepared terminal:
 
 ```bash
-cat > /tmp/kinova_face_manager.yaml <<'YAML'
-cartesian_manager:
-  ros__parameters:
-    frames:
-      ee_frame: end_effector_link
-YAML
 face_config="$(ros2 pkg prefix face_interface)/share/face_interface/config/joystick_2d_baseline_kinova.yaml"
 ros2 launch cartesian_manager kinova.launch.py use_simulation:=true \
-  joystick_config_file:="$face_config" extra_params:=/tmp/kinova_face_manager.yaml
+  joystick_config_file:="$face_config"
 ```
 
 In the second prepared terminal:
